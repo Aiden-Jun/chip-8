@@ -2,6 +2,8 @@
 
 A Chip-8 emulator in Python with a simple GUI, rebindable keys, custom colors, and a disassembler.
 
+![Emulator display showing a title and the built-in font](screenshot.png)
+
 ```bash
 pip install pillow ttkbootstrap
 python main.py
