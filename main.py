@@ -117,6 +117,13 @@ class Chip8:
         for i, byte in enumerate(rom):
             self.memory[0x200 + i] = byte
 
+    def tick_timers(self):
+        # Timers count down at 60 Hz, independent of CPU speed
+        if self.delay_timer > 0:
+            self.delay_timer -= 1
+        if self.sound_timer > 0:
+            self.sound_timer -= 1
+
     def cycle(self):
         # Fetch
         opcode = (self.memory[self.pc] << 8) | self.memory[self.pc + 1]
@@ -180,24 +187,28 @@ class Chip8:
             elif n == 0x4:
                 # ADD Vx, Vy
                 result = self.V[x] + self.V[y]
-                self.V[0xF] = 1 if result > 0xFF else 0
                 self.V[x] = result & 0xFF
+                self.V[0xF] = 1 if result > 0xFF else 0
             elif n == 0x5:
                 # SUB Vx, Vy
-                self.V[0xF] = 1 if self.V[x] > self.V[y] else 0
+                flag = 1 if self.V[x] >= self.V[y] else 0
                 self.V[x] = (self.V[x] - self.V[y]) & 0xFF
+                self.V[0xF] = flag
             elif n == 0x6:
                 # SHR Vx {, Vy}
-                self.V[0xF] = self.V[x] & 0x1
+                flag = self.V[x] & 0x1
                 self.V[x] >>= 1
+                self.V[0xF] = flag
             elif n == 0x7:
                 # SUBN Vx, Vy
-                self.V[0xF] = 1 if self.V[y] > self.V[x] else 0
+                flag = 1 if self.V[y] >= self.V[x] else 0
                 self.V[x] = (self.V[y] - self.V[x]) & 0xFF
+                self.V[0xF] = flag
             elif n == 0xE:
                 # SHL Vx {, Vy}
-                self.V[0xF] = (self.V[x] & 0x80) >> 7
+                flag = (self.V[x] & 0x80) >> 7
                 self.V[x] = (self.V[x] << 1) & 0xFF
+                self.V[0xF] = flag
         elif opcode & 0xF000 == 0x9000:
             # SNE Vx, Vy
             if n == 0 and self.V[x] != self.V[y]:
@@ -435,7 +446,9 @@ class App:
     def wait_for_key(self, window, chip8_key, button):
         def on_press(event):
             key = event.keysym.lower()
-            # Update keymap
+            # Update keymap, dropping the key previously bound to this Chip-8 key
+            for old_key in [k for k, v in self.keymap.items() if v == chip8_key]:
+                del self.keymap[old_key]
             self.keymap[key] = chip8_key
             button.config(text=f"{chip8_key:X}: {key}")
             window.unbind("<KeyPress>", bind_id)
@@ -446,6 +459,7 @@ class App:
         if self.chip8 and self.running:
             for _ in range(10):
                 self.chip8.cycle()
+            self.chip8.tick_timers()
             if self.screen: self.screen.draw()
         self.root.after(16,self.update_loop)
 
